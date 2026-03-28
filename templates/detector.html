@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Driven Traffic Light Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink:  #05080d;
+      --ink2: #0b1119;
+      --ink3: #111b27;
+      --rim:  rgba(255,255,255,0.07);
+      --rim2: rgba(255,255,255,0.12);
+      --sky:  #38bdf8;
+      --lime: #a3e635;
+      --amber:#fb923c;
+      --rose: #f43f5e;
+      --violet:#8b5cf6;
+      --text: #e2ecf5;
+      --sub:  #64748b;
+      --dim:  #1e293b;
+      --sig-red:   #ef4444;
+      --sig-yellow:#eab308;
+      --sig-green: #22c55e;
+      --r: 14px;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+    html{scroll-behavior:smooth;}
+    body{background:var(--ink);color:var(--text);font-family:'Outfit',sans-serif;min-height:100vh;overflow-x:hidden;}
+    .bg-canvas{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;}
+    .bg-canvas::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 900px 600px at 20% -10%,rgba(56,189,248,0.06) 0%,transparent 70%),radial-gradient(ellipse 600px 500px at 80% 110%,rgba(139,92,246,0.05) 0%,transparent 70%);}
+    .bg-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(56,189,248,0.04) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,0.04) 1px,transparent 1px);background-size:48px 48px;}
+
+    /* NAV */
+    nav{position:sticky;top:0;z-index:200;display:flex;align-items:center;justify-content:space-between;padding:0 40px;height:60px;background:rgba(5,8,13,0.85);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid var(--rim);}
+    .nav-brand{display:flex;align-items:center;gap:10px;}
+    .nav-icon{width:32px;height:32px;background:linear-gradient(135deg,var(--sky),var(--lime));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;}
+    .nav-wordmark{font-size:1.05rem;font-weight:800;letter-spacing:-0.3px;color:#fff;}
+    .nav-wordmark em{color:var(--sky);font-style:normal;}
+    .nav-badge{font-family:'DM Mono',monospace;font-size:0.6rem;padding:2px 7px;border-radius:20px;background:rgba(56,189,248,0.1);color:var(--sky);border:1px solid rgba(56,189,248,0.2);letter-spacing:1px;text-transform:uppercase;}
+    .nav-tabs{display:flex;gap:2px;background:var(--ink2);border:1px solid var(--rim);border-radius:10px;padding:3px;}
+    .nav-tab{padding:7px 20px;font-size:0.8rem;font-weight:600;text-decoration:none;border-radius:7px;color:var(--sub);transition:all 0.2s;}
+    .nav-tab.active{background:var(--ink3);color:var(--text);box-shadow:0 1px 6px rgba(0,0,0,0.4);}
+    .nav-tab:hover:not(.active){color:var(--text);}
+
+    /* MAIN LAYOUT */
+    .main{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:36px 24px 80px;}
+
+    /* PAGE HEADER */
+    .page-head{margin-bottom:32px;}
+    .page-head-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:100px;background:rgba(56,189,248,0.07);border:1px solid rgba(56,189,248,0.18);font-size:0.7rem;font-weight:600;letter-spacing:1px;color:var(--sky);text-transform:uppercase;margin-bottom:14px;}
+    .page-head h1{font-size:2.4rem;font-weight:900;letter-spacing:-1px;color:#fff;line-height:1.05;}
+    .page-head h1 span{background:linear-gradient(90deg,var(--sky),var(--lime));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+    .page-head p{font-size:0.95rem;color:var(--sub);margin-top:8px;max-width:520px;line-height:1.6;}
+
+    /* UPLOAD PANEL */
+    .upload-panel{background:var(--ink2);border:1px solid var(--rim);border-radius:20px;overflow:hidden;margin-bottom:28px;}
+
+    .upload-zone{
+      border:2px dashed var(--dim);border-radius:16px;margin:24px;
+      padding: 56px 24px;
+      text-align:center;cursor:pointer;position:relative;
+      transition:all 0.3s;
+    }
+    .upload-zone:hover,.upload-zone.over{border-color:var(--sky);background:rgba(56,189,248,0.03);}
+    .upload-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+    .uz-icon{font-size:2.8rem;margin-bottom:14px;display:block;}
+    .uz-title{font-size:1.1rem;font-weight:700;color:#fff;margin-bottom:6px;}
+    .uz-sub{font-size:0.82rem;color:var(--sub);margin-bottom:10px;}
+    .uz-formats{display:inline-flex;flex-wrap:wrap;gap:6px;justify-content:center;}
+    .uz-fmt{font-family:'DM Mono',monospace;font-size:0.6rem;padding:3px 8px;border-radius:5px;background:rgba(255,255,255,0.04);border:1px solid var(--dim);color:var(--sub);}
+
+    /* preview */
+    #prev-wrap{display:none;padding:0 24px 0;}
+    #prev-wrap img{width:100%;max-height:420px;object-fit:contain;border-radius:12px;border:1px solid var(--dim);}
+    .prev-meta{display:flex;align-items:center;justify-content:space-between;padding:10px 0 0;flex-wrap:wrap;gap:8px;}
+    .prev-name{font-family:'DM Mono',monospace;font-size:0.72rem;color:var(--sub);}
+    .prev-name strong{color:var(--text);}
+    .prev-change-btn{font-size:0.72rem;font-weight:600;color:var(--sky);background:none;border:none;cursor:pointer;padding:0;}
+
+    .upload-actions{padding:20px 24px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+    .btn-detect{display:inline-flex;align-items:center;gap:8px;padding:13px 32px;border-radius:11px;border:none;cursor:pointer;font-family:'Outfit',sans-serif;font-size:0.88rem;font-weight:700;background:linear-gradient(135deg,var(--sky),var(--lime));color:var(--ink);transition:transform 0.2s,box-shadow 0.2s;box-shadow:0 0 28px rgba(56,189,248,0.18),0 4px 14px rgba(0,0,0,0.3);}
+    .btn-detect:hover{transform:translateY(-2px);box-shadow:0 0 44px rgba(56,189,248,0.3),0 8px 20px rgba(0,0,0,0.4);}
+    .btn-detect:disabled{opacity:0.45;cursor:not-allowed;transform:none;box-shadow:none;}
+    .btn-reset{padding:13px 24px;border-radius:11px;border:1px solid var(--dim);background:transparent;color:var(--sub);font-family:'Outfit',sans-serif;font-size:0.85rem;font-weight:600;cursor:pointer;transition:all 0.2s;}
+    .btn-reset:hover{border-color:var(--rim2);color:var(--text);}
+
+    /* Progress bar */
+    .progress-bar{height:3px;background:var(--dim);overflow:hidden;display:none;}
+    .progress-fill{height:100%;background:linear-gradient(90deg,var(--sky),var(--lime));animation:progress-anim 1.6s ease-in-out infinite;transform-origin:left;}
+    @keyframes progress-anim{0%{transform:scaleX(0) translateX(0)}50%{transform:scaleX(0.7) translateX(30%)}100%{transform:scaleX(0) translateX(150%)};}
+
+    /* ── RESULTS ── */
+    #results{display:none;}
+
+    /* Image comparison row */
+    .img-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px;}
+    @media(max-width:640px){.img-row{grid-template-columns:1fr;}}
+    .img-card{background:var(--ink2);border:1px solid var(--rim);border-radius:var(--r);overflow:hidden;}
+    .img-card-header{padding:12px 16px;border-bottom:1px solid var(--dim);display:flex;align-items:center;justify-content:space-between;}
+    .img-card-label{font-family:'DM Mono',monospace;font-size:0.65rem;font-weight:500;letter-spacing:1.5px;text-transform:uppercase;color:var(--sub);}
+    .img-card-open{font-size:0.72rem;color:var(--sky);background:none;border:none;cursor:pointer;font-family:'Outfit',sans-serif;font-weight:600;}
+    .img-card img{width:100%;max-height:360px;object-fit:contain;display:block;}
+
+    /* STATS ROW */
+    .stats-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px;}
+    @media(max-width:900px){.stats-row{grid-template-columns:repeat(3,1fr);}}
+    @media(max-width:560px){.stats-row{grid-template-columns:repeat(2,1fr);}}
+    .stat-tile{background:var(--ink2);border:1px solid var(--rim);border-radius:var(--r);padding:16px 18px;position:relative;overflow:hidden;}
+    .stat-tile::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--tc,var(--sky));}
+    .stat-tile-val{font-family:'DM Mono',monospace;font-size:1.8rem;font-weight:700;color:#fff;line-height:1;}
+    .stat-tile-key{font-size:0.7rem;color:var(--sub);margin-top:4px;font-weight:500;}
+    .stat-tile-ico{position:absolute;right:14px;top:14px;font-size:1.4rem;opacity:0.1;}
+
+    /* ANALYSIS GRID */
+    .analysis-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px;}
+    @media(max-width:768px){.analysis-grid{grid-template-columns:1fr;}}
+
+    .panel{background:var(--ink2);border:1px solid var(--rim);border-radius:var(--r);overflow:hidden;}
+    .panel-head{padding:16px 20px;border-bottom:1px solid var(--dim);display:flex;align-items:center;justify-content:space-between;}
+    .panel-title{font-size:0.88rem;font-weight:700;color:#fff;letter-spacing:-0.2px;}
+    .panel-sub{font-family:'DM Mono',monospace;font-size:0.62rem;color:var(--sub);}
+    .panel-body{padding:16px 20px;}
+
+    /* Classification rows */
+    .cls-list{display:flex;flex-direction:column;gap:3px;}
+    .cls-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;transition:background 0.15s;cursor:default;}
+    .cls-row:hover{background:rgba(255,255,255,0.03);}
+    .cls-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+    .cls-name{font-size:0.8rem;font-weight:600;color:var(--text);flex:1;}
+    .cls-bar-wrap{flex:2;height:5px;background:var(--dim);border-radius:3px;overflow:hidden;}
+    .cls-bar-fill{height:100%;border-radius:3px;transition:width 1s cubic-bezier(.4,0,.2,1);}
+    .cls-count{font-family:'DM Mono',monospace;font-size:0.75rem;font-weight:500;color:var(--text);min-width:24px;text-align:right;}
+    .cls-conf{font-family:'DM Mono',monospace;font-size:0.65rem;color:var(--sub);min-width:40px;text-align:right;}
+    .cls-vehicle-tag{font-size:0.55rem;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;padding:1px 5px;border-radius:4px;background:rgba(56,189,248,0.1);color:var(--sky);border:1px solid rgba(56,189,248,0.2);}
+
+    /* Divider label */
+    .cls-section-label{font-family:'DM Mono',monospace;font-size:0.6rem;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);padding:8px 10px 4px;font-weight:500;}
+
+    /* Vehicle breakdown */
+    .veh-grid{display:flex;flex-direction:column;gap:10px;}
+    .veh-row{display:flex;flex-direction:column;gap:5px;}
+    .veh-row-head{display:flex;align-items:center;justify-content:space-between;}
+    .veh-type{font-size:0.82rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;}
+    .veh-type-icon{font-size:0.9rem;}
+    .veh-count-pct{font-family:'DM Mono',monospace;font-size:0.72rem;color:var(--sub);}
+    .veh-count-pct strong{color:var(--sky);}
+    .veh-bar-track{height:8px;background:var(--dim);border-radius:4px;overflow:hidden;}
+    .veh-bar-fill{height:100%;border-radius:4px;transition:width 1.2s cubic-bezier(.4,0,.2,1);}
+
+    /* Confidence section */
+    .conf-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+    .conf-tile{background:var(--ink3);border-radius:10px;padding:14px;}
+    .conf-tile-label{font-size:0.65rem;color:var(--sub);font-weight:600;letter-spacing:0.5px;text-transform:uppercase;margin-bottom:10px;}
+    .conf-stat-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--dim);}
+    .conf-stat-row:last-child{border-bottom:none;}
+    .conf-stat-key{font-size:0.72rem;color:var(--sub);}
+    .conf-stat-val{font-family:'DM Mono',monospace;font-size:0.78rem;font-weight:600;color:var(--text);}
+
+    /* PERFORMANCE STRIP */
+    .perf-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;}
+    @media(max-width:700px){.perf-strip{grid-template-columns:repeat(2,1fr);}}
+    .perf-tile{background:var(--ink2);border:1px solid var(--rim);border-radius:var(--r);padding:14px 18px;display:flex;align-items:center;gap:12px;}
+    .perf-ico{font-size:1.6rem;opacity:0.5;}
+    .perf-val{font-family:'DM Mono',monospace;font-size:1.1rem;font-weight:700;color:#fff;}
+    .perf-key{font-size:0.65rem;color:var(--sub);margin-top:2px;}
+
+    /* CROPS SECTION */
+    .crops-panel{background:var(--ink2);border:1px solid var(--rim);border-radius:var(--r);overflow:hidden;margin-bottom:24px;}
+    .crops-tabs{display:flex;border-bottom:1px solid var(--dim);}
+    .crops-tab{padding:12px 20px;font-size:0.78rem;font-weight:600;color:var(--sub);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.2s;background:none;border-left:none;border-right:none;border-top:none;}
+    .crops-tab.active{color:var(--sky);border-bottom-color:var(--sky);}
+    .crops-body{padding:16px 20px;}
+    .crops-pane{display:none;}
+    .crops-pane.active{display:block;}
+    .crops-empty{font-size:0.82rem;color:var(--sub);text-align:center;padding:24px;}
+    .crops-grid{display:flex;flex-wrap:wrap;gap:8px;}
+    .crop-item{position:relative;cursor:pointer;border-radius:8px;overflow:hidden;border:1px solid var(--dim);transition:transform 0.2s,border-color 0.2s;}
+    .crop-item:hover{transform:scale(1.04);border-color:var(--sky);}
+    .crop-item img{width:80px;height:80px;object-fit:cover;display:block;}
+    .crop-item-label{position:absolute;bottom:0;left:0;right:0;background:rgba(5,8,13,0.8);font-size:0.52rem;font-weight:600;color:var(--text);padding:3px 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+    /* Density badge */
+    .density-badge{font-size:0.65rem;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;padding:4px 10px;border-radius:6px;}
+    .dn-Minimal,.dn-Low{background:rgba(34,197,94,0.1);color:#4ade80;}
+    .dn-Moderate{background:rgba(234,179,8,0.1);color:#facc15;}
+    .dn-High,.dn-VeryHigh{background:rgba(239,68,68,0.1);color:#f87171;}
+
+    /* Lightbox */
+    .lightbox{display:none;position:fixed;inset:0;z-index:500;background:rgba(5,8,13,0.93);backdrop-filter:blur(12px);align-items:center;justify-content:center;flex-direction:column;gap:12px;}
+    .lightbox.show{display:flex;}
+    .lightbox img{max-width:90vw;max-height:80vh;border-radius:12px;box-shadow:0 32px 80px rgba(0,0,0,0.7);}
+    .lightbox-close{position:absolute;top:20px;right:24px;font-size:1.4rem;color:var(--sub);cursor:pointer;background:none;border:none;transition:color 0.2s;}
+    .lightbox-close:hover{color:#fff;}
+    .lightbox-caption{font-family:'DM Mono',monospace;font-size:0.72rem;color:var(--sub);letter-spacing:0.5px;}
+
+    /* Section helpers */
+    .section-label{font-family:'DM Mono',monospace;font-size:0.65rem;font-weight:500;letter-spacing:2px;text-transform:uppercase;color:var(--sub);margin-bottom:8px;}
+    .section-title{font-size:1.3rem;font-weight:800;color:#fff;letter-spacing:-0.4px;margin-bottom:16px;}
+
+    /* Error */
+    .error-toast{position:fixed;bottom:32px;left:50%;transform:translateX(-50%) translateY(20px);z-index:400;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#fda4af;border-radius:10px;padding:12px 20px;font-size:0.82rem;font-weight:500;opacity:0;transition:all 0.3s;pointer-events:none;backdrop-filter:blur(12px);white-space:nowrap;}
+    .error-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+    @media(max-width:600px){
+      nav{padding:0 16px;}
+      .main{padding:24px 12px 60px;}
+      .page-head h1{font-size:1.7rem;}
+    }
+  </style>
+</head>
+<body>
+<div class="bg-canvas"><div class="bg-grid"></div></div>
+
+<nav>
+  <div class="nav-brand">
+    <div class="nav-icon">🚦</div>
+    <div class="nav-wordmark">Traffic<em>IQ</em></div>
+    <span class="nav-badge">v2.0</span>
+  </div>
+  <div class="nav-tabs">
+    <a href="/" class="nav-tab">Optimizer</a>
+    <a href="/detector" class="nav-tab active">Detector</a>
+  </div>
+</nav>
+
+<div class="main">
+  <!-- Page header -->
+  <div class="page-head">
+    <div class="page-head-pill">YOLOv8x Detection Engine</div>
+    <h1>Vehicle <span>Detector</span></h1>
+    <p>Upload any traffic image — the AI detects, classifies and crops every vehicle and object with precise bounding boxes.</p>
+  </div>
+
+  <!-- Upload panel -->
+  <div class="upload-panel">
+    <div class="upload-zone" id="upload-zone"
+         ondragover="event.preventDefault();this.classList.add('over')"
+         ondragleave="this.classList.remove('over')"
+         ondrop="onDrop(event)">
+      <input type="file" id="file-input" accept="image/*" onchange="onFile(this)">
+      <span class="uz-icon">📷</span>
+      <div class="uz-title">Drop your traffic image here</div>
+      <div class="uz-sub">or click to browse — up to 50MB</div>
+      <div class="uz-formats">
+        <span class="uz-fmt">JPG</span><span class="uz-fmt">PNG</span>
+        <span class="uz-fmt">WEBP</span><span class="uz-fmt">BMP</span>
+        <span class="uz-fmt">TIFF</span><span class="uz-fmt">AVIF</span>
+        <span class="uz-fmt">GIF</span><span class="uz-fmt">HEIC</span>
+        <span class="uz-fmt">TIF</span><span class="uz-fmt">SVG</span>
+      </div>
+    </div>
+    <div id="prev-wrap">
+      <img id="prev-img" src="" alt="Preview">
+      <div class="prev-meta">
+        <div class="prev-name">Selected: <strong id="prev-name">—</strong></div>
+        <button class="prev-change-btn" onclick="resetUpload()">Change image</button>
+      </div>
+    </div>
+    <div class="progress-bar" id="progress-bar"><div class="progress-fill"></div></div>
+    <div class="upload-actions">
+      <button class="btn-detect" id="btn-detect" onclick="detect()" disabled>
+        🔍 Detect Vehicles
+      </button>
+      <button class="btn-reset" onclick="resetAll()" style="display:none" id="btn-reset">↩ New Image</button>
+    </div>
+  </div>
+
+  <!-- Error toast -->
+  <div class="error-toast" id="err-toast"></div>
+
+  <!-- RESULTS -->
+  <div id="results">
+
+    <!-- Image comparison -->
+    <div class="section-label">Detection Output</div>
+    <div class="img-row" style="margin-bottom:24px;">
+      <div class="img-card">
+        <div class="img-card-header">
+          <span class="img-card-label">Original Image</span>
+        </div>
+        <img id="orig-img" src="" alt="Original">
+      </div>
+      <div class="img-card">
+        <div class="img-card-header">
+          <span class="img-card-label">Detection Output</span>
+          <button class="img-card-open" onclick="openImg()">Open full ↗</button>
+        </div>
+        <img id="det-img" src="" alt="Detection">
+      </div>
+    </div>
+
+    <!-- Stats strip -->
+    <div class="section-label">Analysis Summary</div>
+    <div class="stats-row" style="margin-bottom:24px;">
+      <div class="stat-tile" style="--tc:var(--sky)">
+        <div class="stat-tile-ico">🚗</div>
+        <div class="stat-tile-val" id="s-vehicles">—</div>
+        <div class="stat-tile-key">Vehicles Detected</div>
+      </div>
+      <div class="stat-tile" style="--tc:var(--lime)">
+        <div class="stat-tile-ico">📦</div>
+        <div class="stat-tile-val" id="s-total">—</div>
+        <div class="stat-tile-key">Total Objects</div>
+      </div>
+      <div class="stat-tile" style="--tc:var(--amber)">
+        <div class="stat-tile-ico">🏷</div>
+        <div class="stat-tile-val" id="s-classes">—</div>
+        <div class="stat-tile-key">Unique Classes</div>
+      </div>
+      <div class="stat-tile" style="--tc:var(--violet)">
+        <div class="stat-tile-ico">🎯</div>
+        <div class="stat-tile-val" id="s-conf">—</div>
+        <div class="stat-tile-key">Avg Confidence</div>
+      </div>
+      <div class="stat-tile" style="--tc:var(--rose)">
+        <div class="stat-tile-ico">🌡</div>
+        <div class="stat-tile-val" id="s-density">—</div>
+        <div class="stat-tile-key">Traffic Density</div>
+      </div>
+    </div>
+
+    <!-- Analysis grid: classification + vehicle breakdown -->
+    <div class="section-label">Classification & Vehicles</div>
+    <div class="analysis-grid" style="margin-bottom:24px;">
+
+      <!-- Classification panel -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">All Detected Classes</span>
+          <span class="panel-sub" id="cls-total-badge">—</span>
+        </div>
+        <div class="panel-body">
+          <div class="cls-list" id="cls-list"></div>
+        </div>
+      </div>
+
+      <!-- Vehicle breakdown panel -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Vehicle Breakdown</span>
+          <span class="panel-sub" id="veh-total-badge">—</span>
+        </div>
+        <div class="panel-body">
+          <div class="veh-grid" id="veh-grid"></div>
+          <!-- Confidence sub-panel -->
+          <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--dim);">
+            <div style="font-size:0.75rem;font-weight:700;color:var(--sub);letter-spacing:0.5px;text-transform:uppercase;margin-bottom:12px;">Detection Confidence</div>
+            <div class="conf-grid">
+              <div class="conf-tile">
+                <div class="conf-tile-label">All Objects</div>
+                <div class="conf-stat-row"><span class="conf-stat-key">Mean</span><span class="conf-stat-val" id="c-all-mean">—</span></div>
+                <div class="conf-stat-row"><span class="conf-stat-key">Max</span><span class="conf-stat-val" id="c-all-max">—</span></div>
+                <div class="conf-stat-row"><span class="conf-stat-key">Min</span><span class="conf-stat-val" id="c-all-min">—</span></div>
+              </div>
+              <div class="conf-tile">
+                <div class="conf-tile-label">Vehicles Only</div>
+                <div class="conf-stat-row"><span class="conf-stat-key">Mean</span><span class="conf-stat-val" id="c-veh-mean">—</span></div>
+                <div class="conf-stat-row"><span class="conf-stat-key">Max</span><span class="conf-stat-val" id="c-veh-max">—</span></div>
+                <div class="conf-stat-row"><span class="conf-stat-key">Min</span><span class="conf-stat-val" id="c-veh-min">—</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Performance strip -->
+    <div class="section-label">Performance Metrics</div>
+    <div class="perf-strip" style="margin-bottom:24px;">
+      <div class="perf-tile"><div class="perf-ico">⚡</div><div><div class="perf-val" id="p-fps">—</div><div class="perf-key">FPS</div></div></div>
+      <div class="perf-tile"><div class="perf-ico">⏱</div><div><div class="perf-val" id="p-infer">—</div><div class="perf-key">Inference Time</div></div></div>
+      <div class="perf-tile"><div class="perf-ico">📐</div><div><div class="perf-val" id="p-res">—</div><div class="perf-key">Resolution</div></div></div>
+      <div class="perf-tile"><div class="perf-ico">💾</div><div><div class="perf-val" id="p-size">—</div><div class="perf-key">File Size</div></div></div>
+    </div>
+
+    <!-- Crops section -->
+    <div class="section-label">Extracted Objects</div>
+    <div class="crops-panel">
+      <div class="crops-tabs">
+        <button class="crops-tab active" onclick="switchTab('vehicles',this)">
+          🚗 Vehicles <span id="vcrop-count" style="font-family:'DM Mono',monospace;font-size:0.7rem;margin-left:4px;color:var(--sky)"></span>
+        </button>
+        <button class="crops-tab" onclick="switchTab('all',this)">
+          📦 All Objects <span id="acrop-count" style="font-family:'DM Mono',monospace;font-size:0.7rem;margin-left:4px;color:var(--sky)"></span>
+        </button>
+      </div>
+      <div class="crops-body">
+        <div class="crops-pane active" id="pane-vehicles">
+          <div class="crops-empty">No crops yet</div>
+        </div>
+        <div class="crops-pane" id="pane-all">
+          <div class="crops-empty">No crops yet</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /results -->
+</div><!-- /main -->
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+  <img id="lb-img" src="" alt="">
+  <div class="lightbox-caption" id="lb-cap"></div>
+</div>
+
+<script>
+// ── Vehicle type icons & colors ──
+const VEH_META = {
+  car:        { icon:'🚗', color:'#38bdf8' },
+  truck:      { icon:'🚛', color:'#fb923c' },
+  bus:        { icon:'🚌', color:'#a3e635' },
+  motorcycle: { icon:'🏍', color:'#f43f5e' },
+  bicycle:    { icon:'🚲', color:'#8b5cf6' },
+  airplane:   { icon:'✈️',  color:'#eab308' },
+  train:      { icon:'🚆', color:'#ec4899' },
+  boat:       { icon:'⛵', color:'#06b6d4' },
+};
+const CLASS_COLORS = [
+  '#38bdf8','#a3e635','#fb923c','#f43f5e','#8b5cf6',
+  '#06b6d4','#eab308','#ec4899','#10b981','#f97316',
+  '#84cc16','#e879f9','#22d3ee','#fbbf24','#4ade80',
+];
+
+let selectedFile = null, detectionUrl = '';
+
+// ── Upload ──────────────────────────────────────────────────────
+function onFile(input) {
+  const f = input.files[0]; if (!f) return; setFile(f);
+}
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (!f || !f.type.startsWith('image/')) { showErr('Please drop an image file'); return; }
+  setFile(f);
+}
+function setFile(f) {
+  selectedFile = f;
+  document.getElementById('prev-img').src = URL.createObjectURL(f);
+  document.getElementById('prev-name').textContent = f.name + ' (' + (f.size/1024).toFixed(0) + 'KB)';
+  document.getElementById('prev-wrap').style.display = 'block';
+  document.getElementById('btn-detect').disabled = false;
+  document.getElementById('upload-zone').style.display = 'none';
+  document.getElementById('results').style.display = 'none';
+}
+function resetUpload() {
+  document.getElementById('upload-zone').style.display = '';
+  document.getElementById('prev-wrap').style.display = 'none';
+  document.getElementById('file-input').value = '';
+  selectedFile = null;
+  document.getElementById('btn-detect').disabled = true;
+}
+function resetAll() {
+  resetUpload();
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('btn-reset').style.display = 'none';
+}
+
+// ── Detect ──────────────────────────────────────────────────────
+async function detect() {
+  if (!selectedFile) return;
+  const pb = document.getElementById('progress-bar');
+  pb.style.display = 'block';
+  document.getElementById('btn-detect').disabled = true;
+  try {
+    const fd = new FormData(); fd.append('image', selectedFile);
+    const res = await fetch('/detect', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    renderResults(data);
+  } catch (e) { showErr('Detection failed: ' + e.message); }
+  finally {
+    pb.style.display = 'none';
+    document.getElementById('btn-detect').disabled = false;
+    document.getElementById('btn-reset').style.display = '';
+  }
+}
+
+// ── Render ──────────────────────────────────────────────────────
+function renderResults(data) {
+  detectionUrl = data.output_image_url || '';
+  document.getElementById('orig-img').src = data.input_image_url;
+  document.getElementById('det-img').src  = data.output_image_url;
+
+  const s = data.summary;
+  const dn = s.traffic_density;
+  document.getElementById('s-vehicles').textContent = s.total_vehicles;
+  document.getElementById('s-total').textContent = s.total_objects;
+  document.getElementById('s-classes').textContent = s.unique_classes;
+  document.getElementById('s-conf').textContent =
+    ((data.confidence_stats?.all?.mean || 0) * 100).toFixed(1) + '%';
+  document.getElementById('s-density').innerHTML =
+    `<span class="density-badge dn-${dn.replace(' ','')}" style="font-size:0.75rem">${dn}</span>`;
+
+  // Confidence stats
+  const pct = v => (v * 100).toFixed(1) + '%';
+  const ca = data.confidence_stats?.all || {};
+  const cv = data.confidence_stats?.vehicles || {};
+  document.getElementById('c-all-mean').textContent = pct(ca.mean||0);
+  document.getElementById('c-all-max').textContent  = pct(ca.max||0);
+  document.getElementById('c-all-min').textContent  = pct(ca.min||0);
+  document.getElementById('c-veh-mean').textContent = pct(cv.mean||0);
+  document.getElementById('c-veh-max').textContent  = pct(cv.max||0);
+  document.getElementById('c-veh-min').textContent  = pct(cv.min||0);
+
+  // Classification list
+  const cls = data.class_stats || [];
+  document.getElementById('cls-total-badge').textContent = cls.length + ' classes';
+  const maxCls = Math.max(...cls.map(c => c.count), 1);
+  const vehicles = cls.filter(c => c.is_vehicle);
+  const others   = cls.filter(c => !c.is_vehicle);
+  let clsHtml = '';
+  if (vehicles.length) {
+    clsHtml += `<div class="cls-section-label">VEHICLES</div>`;
+    vehicles.forEach((c, i) => {
+      const meta = VEH_META[c.name] || { icon: '🚘', color: CLASS_COLORS[i % CLASS_COLORS.length] };
+      clsHtml += clsRow(c, meta.color, meta.icon, maxCls, true);
+    });
+  }
+  if (others.length) {
+    clsHtml += `<div class="cls-section-label">OTHER OBJECTS</div>`;
+    others.forEach((c, i) => {
+      clsHtml += clsRow(c, CLASS_COLORS[(i + vehicles.length) % CLASS_COLORS.length], '', maxCls, false);
+    });
+  }
+  document.getElementById('cls-list').innerHTML = clsHtml;
+
+  // Vehicle breakdown
+  const vb = data.vehicle_breakdown || [];
+  document.getElementById('veh-total-badge').textContent = s.total_vehicles + ' vehicles';
+  document.getElementById('veh-grid').innerHTML = vb.length
+    ? vb.map(v => {
+        const meta = VEH_META[v.type] || { icon: '🚘', color: '#38bdf8' };
+        return `<div class="veh-row">
+          <div class="veh-row-head">
+            <div class="veh-type"><span class="veh-type-icon">${meta.icon}</span>${v.type}</div>
+            <div class="veh-count-pct"><strong>${v.count}</strong> &nbsp;${v.percentage}%</div>
+          </div>
+          <div class="veh-bar-track">
+            <div class="veh-bar-fill" style="width:0%;background:${meta.color}" data-w="${v.percentage}"></div>
+          </div>
+        </div>`;
+      }).join('')
+    : '<div style="font-size:0.82rem;color:var(--sub);padding:12px 0">No vehicles detected</div>';
+
+  // Performance
+  const p = data.performance || {};
+  const img = data.image_info || {};
+  document.getElementById('p-fps').textContent   = (p.fps || 0).toFixed(1);
+  document.getElementById('p-infer').textContent = (p.inference_time || 0).toFixed(3) + 's';
+  document.getElementById('p-res').textContent   = (img.width || '—') + '×' + (img.height || '—');
+  document.getElementById('p-size').textContent  = (img.file_size_kb || 0) + 'KB';
+
+  // Crops
+  const vCrops = data.vehicle_crop_urls || [];
+  const aCrops = data.all_crop_urls || [];
+  document.getElementById('vcrop-count').textContent = vCrops.length;
+  document.getElementById('acrop-count').textContent = aCrops.length;
+  renderCrops('pane-vehicles', vCrops);
+  renderCrops('pane-all', aCrops);
+
+  document.getElementById('results').style.display = 'block';
+
+  // Animate bars after render
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      document.querySelectorAll('.veh-bar-fill[data-w], .cls-bar-fill[data-w]').forEach(el => {
+        el.style.width = el.dataset.w + '%';
+      });
+    }, 100);
+  });
+
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function clsRow(c, color, icon, maxCount, isVeh) {
+  const pct = (c.count / maxCount * 100).toFixed(0);
+  const conf = (c.avg_conf * 100).toFixed(1) + '%';
+  return `<div class="cls-row">
+    <div class="cls-dot" style="background:${color}"></div>
+    <div class="cls-name">${icon ? icon + ' ' : ''}${c.name}</div>
+    <div class="cls-bar-wrap"><div class="cls-bar-fill" style="width:0%;background:${color}" data-w="${pct}"></div></div>
+    <div class="cls-count">${c.count}</div>
+    <div class="cls-conf">${conf}</div>
+    ${isVeh ? '<div class="cls-vehicle-tag">VEH</div>' : ''}
+  </div>`;
+}
+
+function renderCrops(paneId, crops) {
+  const pane = document.getElementById(paneId);
+  if (!crops.length) { pane.innerHTML = '<div class="crops-empty">No crops available</div>'; return; }
+  pane.innerHTML = `<div class="crops-grid">${crops.map(c =>
+    `<div class="crop-item" onclick="openLightbox('${c.url}','${c.filename}')">
+       <img src="${c.url}" alt="${c.filename}">
+       <div class="crop-item-label">${c.filename.split('_')[0]}</div>
+     </div>`
+  ).join('')}</div>`;
+}
+
+// ── Tabs ────────────────────────────────────────────────────────
+function switchTab(id, btn) {
+  document.querySelectorAll('.crops-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.crops-pane').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('pane-' + id).classList.add('active');
+}
+
+// ── Lightbox ─────────────────────────────────────────────────────
+function openLightbox(url, cap) {
+  document.getElementById('lb-img').src = url;
+  document.getElementById('lb-cap').textContent = cap;
+  document.getElementById('lightbox').classList.add('show');
+}
+function closeLightbox() { document.getElementById('lightbox').classList.remove('show'); }
+function openImg() { if (detectionUrl) window.open(detectionUrl, '_blank'); }
+
+// ── Error ────────────────────────────────────────────────────────
+function showErr(msg) {
+  const t = document.getElementById('err-toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+</script>
+</body>
+</html>

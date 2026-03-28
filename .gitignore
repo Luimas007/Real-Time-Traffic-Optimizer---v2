@@ -1,0 +1,13 @@
+# Ignore YOLOv8 model weights
+*.pt
+*.onnx
+
+
+# Ignore uploads folder
+static/uploads/
+
+__pycache__/
+
+
+# YOLO model weights
+yolov8x.pt

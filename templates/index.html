@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Driven Traffic Light Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #05080d;
+      --ink2: #0b1119;
+      --ink3: #111b27;
+      --glass: rgba(11,17,25,0.7);
+      --rim: rgba(255,255,255,0.07);
+      --rim2: rgba(255,255,255,0.12);
+      --sky: #38bdf8;
+      --lime: #a3e635;
+      --amber: #fb923c;
+      --rose: #f43f5e;
+      --violet: #8b5cf6;
+      --text: #e2ecf5;
+      --sub: #64748b;
+      --dim: #1e293b;
+      --N: #38bdf8;
+      --E: #fb923c;
+      --S: #f43f5e;
+      --W: #8b5cf6;
+      --sig-red: #ef4444;
+      --sig-yellow: #eab308;
+      --sig-green: #22c55e;
+      --card-r: 16px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--ink); color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      min-height: 100vh; overflow-x: hidden;
+    }
+    .bg-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+    .bg-canvas::before {
+      content: ''; position: absolute; inset: 0;
+      background:
+        radial-gradient(ellipse 900px 600px at 20% -10%, rgba(56,189,248,0.06) 0%, transparent 70%),
+        radial-gradient(ellipse 600px 500px at 80% 110%, rgba(139,92,246,0.05) 0%, transparent 70%);
+    }
+    .bg-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(56,189,248,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56,189,248,0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    /* NAV */
+    nav {
+      position: sticky; top: 0; z-index: 200;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 40px; height: 60px;
+      background: rgba(5,8,13,0.82);
+      backdrop-filter: blur(20px) saturate(180%);
+      border-bottom: 1px solid var(--rim);
+    }
+    .nav-brand { display: flex; align-items: center; gap: 10px; }
+    .nav-icon {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, var(--sky), var(--lime));
+      border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px;
+    }
+    .nav-wordmark { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.3px; color: #fff; }
+    .nav-wordmark em { color: var(--sky); font-style: normal; }
+    .nav-badge {
+      font-family: 'DM Mono', monospace; font-size: 0.6rem; font-weight: 500;
+      padding: 2px 7px; border-radius: 20px;
+      background: rgba(56,189,248,0.1); color: var(--sky); border: 1px solid rgba(56,189,248,0.2);
+      letter-spacing: 1px; text-transform: uppercase;
+    }
+    .nav-tabs {
+      display: flex; gap: 2px;
+      background: var(--ink2); border: 1px solid var(--rim);
+      border-radius: 10px; padding: 3px;
+    }
+    .nav-tab {
+      padding: 7px 20px; font-size: 0.8rem; font-weight: 600;
+      text-decoration: none; border-radius: 7px; color: var(--sub); transition: all 0.2s;
+    }
+    .nav-tab.active { background: var(--ink3); color: var(--text); box-shadow: 0 1px 6px rgba(0,0,0,0.4); }
+    .nav-tab:hover:not(.active) { color: var(--text); }
+    /* HERO */
+    .hero { position: relative; z-index: 1; text-align: center; padding: 60px 24px 40px; }
+    .hero-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 16px; border-radius: 100px;
+      background: rgba(56,189,248,0.07); border: 1px solid rgba(56,189,248,0.18);
+      font-size: 0.72rem; font-weight: 600; letter-spacing: 1px; color: var(--sky);
+      text-transform: uppercase; margin-bottom: 20px;
+    }
+    .hero-pill::before { content: '●'; font-size: 0.5rem; animation: blink 2s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+    .hero h1 {
+      font-size: clamp(2rem, 5vw, 3.4rem); font-weight: 900; letter-spacing: -1.5px;
+      line-height: 1.05; color: #fff; margin-bottom: 16px;
+    }
+    .hero h1 .grad {
+      background: linear-gradient(90deg, var(--sky), var(--lime));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p { font-size: 1rem; color: var(--sub); max-width: 480px; margin: 0 auto; line-height: 1.6; }
+    /* ARENA */
+    .arena { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; padding: 0 24px 16px; }
+    .ra-grid {
+      display: grid;
+      grid-template-columns: 1fr 220px 1fr;
+      grid-template-rows: 188px 220px 188px;
+      gap: 14px; align-items: center; justify-items: center;
+    }
+    /* Drop zones */
+    .dz {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+      border-radius: var(--card-r); border: 1.5px dashed var(--dim);
+      background: var(--ink2); cursor: pointer; position: relative; overflow: hidden;
+      transition: border-color 0.25s, background 0.25s, box-shadow 0.25s;
+    }
+    .dz:hover, .dz.over { background: var(--ink3); box-shadow: 0 0 0 1px var(--rim2), inset 0 0 40px rgba(56,189,248,0.03); }
+    .dz input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .dz-north { grid-column:2; grid-row:1; --dc:var(--N); }
+    .dz-south { grid-column:2; grid-row:3; --dc:var(--S); }
+    .dz-west  { grid-column:1; grid-row:2; --dc:var(--W); }
+    .dz-east  { grid-column:3; grid-row:2; --dc:var(--E); }
+    .dz.over  { border-color: var(--dc); }
+    .dz.filled { border-style: solid; border-color: var(--dc); }
+    .dz-tag {
+      font-family: 'DM Mono', monospace; font-size: 0.62rem; font-weight: 500; letter-spacing: 1.5px;
+      text-transform: uppercase; padding: 3px 10px; border-radius: 6px;
+      background: color-mix(in srgb, var(--dc) 12%, transparent); color: var(--dc);
+    }
+    .dz-arrow { font-size: 1.4rem; opacity: 0.25; transition: opacity 0.25s, transform 0.25s; }
+    .dz:hover .dz-arrow { opacity: 0.55; transform: scale(1.1); }
+    .dz-hint { font-size: 0.68rem; color: var(--sub); }
+    .dz-ext { font-family: 'DM Mono', monospace; font-size: 0.56rem; color: var(--dim); letter-spacing: 0.3px; text-align: center; padding: 0 8px; }
+    .dz-preview { position: absolute; inset: 0; display: none; border-radius: calc(var(--card-r) - 1px); overflow: hidden; }
+    .dz-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .dz-preview-overlay { position: absolute; inset: 0; background: linear-gradient(to top, rgba(5,8,13,0.75) 0%, transparent 50%); }
+    .dz-preview-info { position: absolute; bottom: 8px; left: 8px; right: 8px; display: flex; align-items: center; justify-content: space-between; }
+    .dz-preview-dir {
+      font-family: 'DM Mono', monospace; font-size: 0.62rem; font-weight: 500; letter-spacing: 1px; text-transform: uppercase;
+      color: var(--dc); background: rgba(5,8,13,0.7); padding: 3px 8px; border-radius: 5px;
+    }
+    .dz-preview-chk { width: 20px; height: 20px; border-radius: 50%; background: var(--dc); display: flex; align-items: center; justify-content: center; font-size: 0.65rem; color: var(--ink); font-weight: 700; }
+    .dz-preview-remove {
+      position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%;
+      background: rgba(5,8,13,0.75); border: 1px solid var(--rim); display: flex; align-items: center; justify-content: center;
+      font-size: 0.7rem; cursor: pointer; opacity: 0; transition: opacity 0.2s; z-index: 10; color: var(--text);
+    }
+    .dz.filled:hover .dz-preview-remove { opacity: 1; }
+    .dz.filled .dz-tag, .dz.filled .dz-arrow, .dz.filled .dz-hint, .dz.filled .dz-ext { display: none; }
+    .dz.filled .dz-preview { display: block; }
+    /* Roundabout center */
+    .ra-center { grid-column:2; grid-row:2; width: 220px; height: 220px; position: relative; display: flex; align-items: center; justify-content: center; }
+    .ra-ring-outer {
+      position: absolute; inset: 0; border-radius: 50%;
+      background: conic-gradient(rgba(56,189,248,0.08) 0deg, rgba(139,92,246,0.08) 90deg, rgba(244,63,94,0.08) 180deg, rgba(251,146,60,0.08) 270deg, rgba(56,189,248,0.08) 360deg);
+      border: 1.5px solid var(--dim); animation: spin-slow 30s linear infinite;
+    }
+    @keyframes spin-slow { to { transform: rotate(360deg); } }
+    .ra-ring-inner { position: absolute; inset: 30px; border-radius: 50%; border: 1px solid var(--rim); background: radial-gradient(circle, var(--ink3) 40%, var(--ink2)); }
+    .ra-core { position: relative; z-index: 2; width: 90px; height: 90px; border-radius: 50%; background: var(--ink2); border: 1px solid var(--dim); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+    .ra-core-icon { font-size: 1.4rem; }
+    .ra-core-label { font-family: 'DM Mono', monospace; font-size: 0.5rem; letter-spacing: 1.5px; color: var(--sub); text-transform: uppercase; }
+    .ra-road { position: absolute; overflow: hidden; }
+    .ra-road-n { width: 24px; height: 32px; top: -30px; left: 50%; transform: translateX(-50%); }
+    .ra-road-s { width: 24px; height: 32px; bottom: -30px; left: 50%; transform: translateX(-50%); }
+    .ra-road-e { height: 24px; width: 32px; right: -30px; top: 50%; transform: translateY(-50%); }
+    .ra-road-w { height: 24px; width: 32px; left: -30px; top: 50%; transform: translateY(-50%); }
+    .ra-road::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(var(--rd), var(--dim) 0px, var(--dim) 8px, transparent 8px, transparent 14px); }
+    .ra-road-n::after, .ra-road-s::after { --rd: to bottom; }
+    .ra-road-e::after, .ra-road-w::after { --rd: to right; }
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(20px);
+      z-index: 400; background: rgba(244,63,94,0.12); border: 1px solid rgba(244,63,94,0.3);
+      color: #fda4af; border-radius: 10px; padding: 12px 20px; font-size: 0.82rem; font-weight: 500;
+      opacity: 0; transition: all 0.3s; pointer-events: none; backdrop-filter: blur(12px); white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    /* CTA */
+    .cta-row { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 24px; flex-wrap: wrap; }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 14px 36px; border-radius: 12px; border: none; cursor: pointer;
+      font-family: 'Outfit', sans-serif; font-size: 0.9rem; font-weight: 700; letter-spacing: 0.2px;
+      background: linear-gradient(135deg, var(--sky) 0%, var(--lime) 100%);
+      color: var(--ink); position: relative; overflow: hidden;
+      transition: transform 0.2s, box-shadow 0.2s;
+      box-shadow: 0 0 32px rgba(56,189,248,0.2), 0 4px 16px rgba(0,0,0,0.3);
+    }
+    .btn-primary::before { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,0.25), transparent); opacity: 0; transition: opacity 0.2s; }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 0 48px rgba(56,189,248,0.35), 0 8px 24px rgba(0,0,0,0.4); }
+    .btn-primary:hover::before { opacity: 1; }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+    .upload-counter { font-size: 0.78rem; color: var(--sub); font-family: 'DM Mono', monospace; }
+    .upload-counter span { color: var(--sky); font-weight: 500; }
+    /* Loading */
+    .loading-screen {
+      display: none; position: fixed; inset: 0; z-index: 300;
+      background: rgba(5,8,13,0.88); backdrop-filter: blur(12px) saturate(120%);
+      align-items: center; justify-content: center; flex-direction: column; gap: 24px;
+    }
+    .loading-screen.on { display: flex; }
+    .loading-orbital { width: 72px; height: 72px; position: relative; }
+    .orbital-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; animation: orbit 1.1s linear infinite; }
+    .orbital-ring:nth-child(1) { border-top-color: var(--sky); animation-duration: 1.1s; }
+    .orbital-ring:nth-child(2) { inset: 12px; border-right-color: var(--lime); animation-duration: 0.75s; animation-direction: reverse; }
+    .orbital-ring:nth-child(3) { inset: 24px; border-bottom-color: var(--violet); animation-duration: 0.55s; }
+    @keyframes orbit { to { transform: rotate(360deg); } }
+    .loading-msgs { font-family: 'DM Mono', monospace; font-size: 0.8rem; color: var(--sky); letter-spacing: 1px; text-align: center; }
+    .loading-sub { font-size: 0.72rem; color: var(--sub); letter-spacing: 0.5px; }
+    /* RESULTS */
+    #results { display: none; position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 0 24px 80px; }
+    .section-label { font-family: 'DM Mono', monospace; font-size: 0.65rem; font-weight: 500; letter-spacing: 2px; text-transform: uppercase; color: var(--sub); margin-bottom: 8px; }
+    .section-title { font-size: 1.5rem; font-weight: 800; color: #fff; letter-spacing: -0.5px; margin-bottom: 4px; }
+    /* Summary strip */
+    .summary-strip { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 28px; }
+    .sum-tile { background: var(--ink2); border: 1px solid var(--rim); border-radius: var(--card-r); padding: 18px 20px; position: relative; overflow: hidden; }
+    .sum-tile::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--tc, var(--sky)); }
+    .sum-tile-val { font-family: 'DM Mono', monospace; font-size: 2rem; font-weight: 700; color: #fff; line-height: 1; }
+    .sum-tile-key { font-size: 0.72rem; color: var(--sub); margin-top: 4px; font-weight: 500; }
+    .sum-tile-ico { position: absolute; right: 16px; top: 16px; font-size: 1.6rem; opacity: 0.1; }
+    /* Signal arena */
+    .signal-arena { background: var(--ink2); border: 1px solid var(--rim); border-radius: 20px; padding: 32px; margin-bottom: 28px; position: relative; overflow: hidden; }
+    .signal-arena-bg { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 400px 300px at 50% 50%, rgba(56,189,248,0.03), transparent); }
+    .signal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+    .live-badge { display: flex; align-items: center; gap: 6px; font-family: 'DM Mono', monospace; font-size: 0.65rem; letter-spacing: 1px; text-transform: uppercase; color: var(--lime); padding: 4px 10px; border-radius: 20px; background: rgba(163,230,53,0.08); border: 1px solid rgba(163,230,53,0.2); }
+    .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--lime); animation: blink 1.5s infinite; }
+    .cycle-timer-badge { font-family: 'DM Mono', monospace; font-size: 0.78rem; color: var(--sub); padding: 4px 10px; border: 1px solid var(--dim); border-radius: 6px; }
+    /* Signal roundabout */
+    .sig-ra { display: grid; grid-template-columns: 1fr 200px 1fr; grid-template-rows: auto 200px auto; gap: 16px; align-items: center; justify-items: center; }
+    .sig-node { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .sig-node-n { grid-column:2; grid-row:1; }
+    .sig-node-s { grid-column:2; grid-row:3; flex-direction: column-reverse; }
+    .sig-node-w { grid-column:1; grid-row:2; flex-direction: row; gap: 14px; }
+    .sig-node-e { grid-column:3; grid-row:2; flex-direction: row-reverse; gap: 14px; }
+    .sig-light { width: 40px; background: #030608; border: 1.5px solid rgba(255,255,255,0.06); border-radius: 22px; padding: 6px 5px; display: flex; flex-direction: column; gap: 5px; box-shadow: 0 8px 32px rgba(0,0,0,0.6); }
+    .sig-bulb { width: 28px; height: 28px; border-radius: 50%; margin: 0 auto; transition: all 0.4s cubic-bezier(.4,0,.2,1); }
+    .sig-bulb-r { background: rgba(239,68,68,0.12); }
+    .sig-bulb-y { background: rgba(234,179,8,0.12); }
+    .sig-bulb-g { background: rgba(34,197,94,0.12); }
+    .sig-bulb-r.on { background: var(--sig-red); box-shadow: 0 0 12px var(--sig-red), 0 0 28px rgba(239,68,68,0.4); }
+    .sig-bulb-y.on { background: var(--sig-yellow); box-shadow: 0 0 12px var(--sig-yellow), 0 0 28px rgba(234,179,8,0.4); }
+    .sig-bulb-g.on { background: var(--sig-green); box-shadow: 0 0 12px var(--sig-green), 0 0 28px rgba(34,197,94,0.4); }
+    .sig-info { text-align: center; }
+    .sig-node-w .sig-info, .sig-node-e .sig-info { text-align: left; }
+    .sig-dir-name { font-family: 'DM Mono', monospace; font-size: 0.68rem; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--tc); }
+    .sig-count { font-size: 1.4rem; font-weight: 800; color: #fff; line-height: 1; }
+    .sig-count span { font-size: 0.7rem; color: var(--sub); font-weight: 400; }
+    .sig-cd { font-family: 'DM Mono', monospace; font-size: 0.8rem; font-weight: 500; color: var(--tc); }
+    .sig-phase { font-size: 0.62rem; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--sub); }
+    .sig-hub { grid-column:2; grid-row:2; width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(circle, var(--ink3) 50%, var(--ink2)); border: 1.5px solid var(--dim); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; position: relative; }
+    .sig-hub::before { content: ''; position: absolute; inset: -1px; border-radius: 50%; background: conic-gradient(var(--N) 0%, var(--E) 25%, var(--S) 50%, var(--W) 75%, var(--N) 100%); z-index: -1; opacity: 0.15; }
+    .hub-active-dir { font-family: 'DM Mono', monospace; font-size: 0.65rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--sub); }
+    .hub-phase-name { font-size: 1rem; font-weight: 800; color: #fff; letter-spacing: -0.3px; }
+    .hub-countdown { font-family: 'DM Mono', monospace; font-size: 2.2rem; font-weight: 700; line-height: 1; }
+    .hub-countdown.red    { color: var(--sig-red); }
+    .hub-countdown.yellow { color: var(--sig-yellow); }
+    .hub-countdown.green  { color: var(--sig-green); }
+    .hub-cycle-label { font-size: 0.62rem; color: var(--sub); letter-spacing: 0.5px; }
+    /* Cycle panel */
+    .cycle-panel { background: var(--ink2); border: 1px solid var(--rim); border-radius: 20px; padding: 28px 32px; margin-bottom: 28px; }
+    .cycle-timeline { display: flex; height: 40px; border-radius: 8px; overflow: hidden; margin: 20px 0 12px; gap: 2px; }
+    .cycle-seg { display: flex; align-items: center; justify-content: center; font-family: 'DM Mono', monospace; font-size: 0.65rem; font-weight: 500; color: rgba(0,0,0,0.85); border-radius: 4px; transition: flex 1.2s cubic-bezier(.4,0,.2,1); white-space: nowrap; overflow: hidden; padding: 0 6px; }
+    .cycle-seg-N { background: var(--N); }
+    .cycle-seg-E { background: var(--E); }
+    .cycle-seg-S { background: var(--S); }
+    .cycle-seg-W { background: var(--W); }
+    .cycle-legend { display: flex; flex-wrap: wrap; gap: 14px; }
+    .cycle-legend-item { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--sub); }
+    .cycle-legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+    .cycle-legend-item strong { color: var(--text); font-weight: 600; }
+    /* Cards */
+    .cards-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; }
+    .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; }
+    .icard { background: var(--ink2); border: 1px solid var(--rim); border-radius: 20px; overflow: hidden; transition: transform 0.25s, box-shadow 0.25s; }
+    .icard:hover { transform: translateY(-3px); box-shadow: 0 16px 48px rgba(0,0,0,0.4); }
+    .icard-top-strip { height: 3px; background: var(--dc); }
+    .icard-img { position: relative; height: 160px; overflow: hidden; cursor: pointer; }
+    .icard-img img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s; }
+    .icard:hover .icard-img img { transform: scale(1.04); }
+    .icard-img-overlay { position: absolute; inset: 0; background: linear-gradient(to top, var(--ink2) 0%, transparent 55%); }
+    .icard-img-badge { position: absolute; top: 10px; left: 10px; font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; padding: 4px 9px; border-radius: 6px; background: rgba(5,8,13,0.7); color: var(--dc); border: 1px solid color-mix(in srgb, var(--dc) 30%, transparent); backdrop-filter: blur(8px); }
+    .icard-expand { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 7px; background: rgba(5,8,13,0.7); backdrop-filter: blur(8px); border: 1px solid var(--rim); display: flex; align-items: center; justify-content: center; font-size: 0.75rem; color: var(--sub); opacity: 0; transition: opacity 0.2s; }
+    .icard:hover .icard-expand { opacity: 1; }
+    .icard-light-row { display: flex; align-items: center; gap: 12px; padding: 14px 18px 10px; }
+    .icard-mini-light { width: 28px; flex-shrink: 0; background: #030608; border: 1px solid rgba(255,255,255,0.06); border-radius: 15px; padding: 4px 3px; display: flex; flex-direction: column; gap: 3px; box-shadow: 0 4px 16px rgba(0,0,0,0.5); }
+    .icard-bulb { width: 20px; height: 20px; border-radius: 50%; margin: 0 auto; transition: all 0.4s; }
+    .icard-bulb.r-off { background: rgba(239,68,68,0.1); }
+    .icard-bulb.y-off { background: rgba(234,179,8,0.1); }
+    .icard-bulb.g-off { background: rgba(34,197,94,0.1); }
+    .icard-bulb.r-on  { background: var(--sig-red);    box-shadow: 0 0 8px var(--sig-red),    0 0 18px rgba(239,68,68,0.3); }
+    .icard-bulb.y-on  { background: var(--sig-yellow); box-shadow: 0 0 8px var(--sig-yellow), 0 0 18px rgba(234,179,8,0.3); }
+    .icard-bulb.g-on  { background: var(--sig-green);  box-shadow: 0 0 8px var(--sig-green),  0 0 18px rgba(34,197,94,0.3); }
+    .icard-light-info { flex: 1; }
+    .icard-phase { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; }
+    .icard-cd { font-family: 'DM Mono', monospace; font-size: 1.6rem; font-weight: 700; line-height: 1; color: #fff; }
+    .icard-cd-unit { font-size: 0.7rem; color: var(--sub); font-weight: 400; }
+    .icard-density-badge { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; padding: 4px 9px; border-radius: 6px; }
+    .dn-Minimal, .dn-Low { background: rgba(34,197,94,0.1); color: #4ade80; }
+    .dn-Moderate { background: rgba(234,179,8,0.1); color: #facc15; }
+    .dn-High { background: rgba(239,68,68,0.1); color: #f87171; }
+    .dn-Very.High { background: rgba(239,68,68,0.1); color: #f87171; }
+    .icard-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 1px; background: var(--dim); border-top: 1px solid var(--dim); }
+    .icard-stat { background: var(--ink2); padding: 12px 14px; text-align: center; }
+    .icard-stat-val { font-family: 'DM Mono', monospace; font-size: 1.15rem; font-weight: 700; color: #fff; }
+    .icard-stat-key { font-size: 0.6rem; color: var(--sub); letter-spacing: 0.5px; text-transform: uppercase; margin-top: 2px; }
+    .icard-bar-wrap { padding: 12px 18px 14px; }
+    .icard-bar-meta { display: flex; justify-content: space-between; font-size: 0.68rem; color: var(--sub); margin-bottom: 6px; }
+    .icard-bar-meta strong { color: var(--dc); }
+    .icard-bar-track { height: 5px; background: var(--dim); border-radius: 3px; overflow: hidden; }
+    .icard-bar-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--dc), color-mix(in srgb, var(--dc) 60%, white)); transition: width 1.4s cubic-bezier(.4,0,.2,1); }
+    .icard-types { padding: 0 18px 14px; display: flex; flex-wrap: wrap; gap: 5px; }
+    .icard-type-chip { font-size: 0.62rem; font-weight: 600; padding: 3px 9px; border-radius: 20px; background: rgba(255,255,255,0.04); border: 1px solid var(--dim); color: var(--sub); }
+    .icard-type-chip span { color: var(--text); }
+    /* Responsive */
+    @media(max-width:768px) {
+      nav { padding: 0 16px; }
+      .hero { padding: 40px 16px 28px; }
+      .arena { padding: 0 12px 16px; }
+      .ra-grid { grid-template-columns: 1fr 160px 1fr; grid-template-rows: 140px 160px 140px; }
+      .ra-center { width: 160px; height: 160px; }
+      .summary-strip { grid-template-columns: repeat(2,1fr); }
+      .sig-ra { grid-template-columns: 1fr 160px 1fr; }
+      .sig-hub { width: 160px; height: 160px; }
+    }
+    @media(max-width:500px) {
+      .ra-grid { grid-template-columns: 1fr 120px 1fr; grid-template-rows: 110px 120px 110px; }
+      .ra-center { width: 120px; height: 120px; }
+    }
+  </style>
+</head>
+<body>
+<div class="bg-canvas"><div class="bg-grid"></div></div>
+
+<nav>
+  <div class="nav-brand">
+    <div class="nav-icon">🚦</div>
+    <div class="nav-wordmark">Traffic<em>IQ</em></div>
+    <span class="nav-badge">v2.0</span>
+  </div>
+  <div class="nav-tabs">
+    <a href="/" class="nav-tab active">Optimizer</a>
+    <a href="/detector" class="nav-tab">Detector</a>
+  </div>
+</nav>
+
+<div class="hero">
+  <div class="hero-pill">AI-Powered Signal Control</div>
+  <h1>4-Intersection<br><span class="grad">Traffic Optimizer</span></h1>
+  <p>Upload images from each road — AI counts vehicles and computes optimal green light durations in real time.</p>
+</div>
+
+<div class="arena">
+  <div class="ra-grid">
+    <!-- NORTH -->
+    <div class="dz dz-north" id="dz-north"
+         ondragover="event.preventDefault();this.classList.add('over')"
+         ondragleave="this.classList.remove('over')"
+         ondrop="onDrop(event,'north')">
+      <input type="file" accept="image/*" id="fi-north" onchange="onFile(this,'north')">
+      <span class="dz-tag">North</span>
+      <div class="dz-arrow">↑</div>
+      <div class="dz-hint">Drop or click</div>
+      <div class="dz-ext">JPG · PNG · WEBP · BMP · TIFF · AVIF · GIF · HEIC</div>
+      <div class="dz-preview" id="prev-north">
+        <img id="pimg-north" src="" alt="">
+        <div class="dz-preview-overlay"></div>
+        <div class="dz-preview-info">
+          <span class="dz-preview-dir">North</span>
+          <span class="dz-preview-chk">✓</span>
+        </div>
+        <button class="dz-preview-remove" onclick="removeFile(event,'north')">✕</button>
+      </div>
+    </div>
+    <!-- WEST -->
+    <div class="dz dz-west" id="dz-west"
+         ondragover="event.preventDefault();this.classList.add('over')"
+         ondragleave="this.classList.remove('over')"
+         ondrop="onDrop(event,'west')">
+      <input type="file" accept="image/*" id="fi-west" onchange="onFile(this,'west')">
+      <span class="dz-tag">West</span>
+      <div class="dz-arrow">←</div>
+      <div class="dz-hint">Drop or click</div>
+      <div class="dz-ext">JPG · PNG · WEBP · BMP · TIFF · AVIF · GIF · HEIC</div>
+      <div class="dz-preview" id="prev-west">
+        <img id="pimg-west" src="" alt="">
+        <div class="dz-preview-overlay"></div>
+        <div class="dz-preview-info">
+          <span class="dz-preview-dir">West</span>
+          <span class="dz-preview-chk">✓</span>
+        </div>
+        <button class="dz-preview-remove" onclick="removeFile(event,'west')">✕</button>
+      </div>
+    </div>
+    <!-- CENTER -->
+    <div class="ra-center">
+      <div class="ra-ring-outer"></div>
+      <div class="ra-ring-inner"></div>
+      <div class="ra-road ra-road-n"></div>
+      <div class="ra-road ra-road-s"></div>
+      <div class="ra-road ra-road-e"></div>
+      <div class="ra-road ra-road-w"></div>
+      <div class="ra-core">
+        <div class="ra-core-icon">🔄</div>
+        <div class="ra-core-label">Junction</div>
+      </div>
+    </div>
+    <!-- EAST -->
+    <div class="dz dz-east" id="dz-east"
+         ondragover="event.preventDefault();this.classList.add('over')"
+         ondragleave="this.classList.remove('over')"
+         ondrop="onDrop(event,'east')">
+      <input type="file" accept="image/*" id="fi-east" onchange="onFile(this,'east')">
+      <span class="dz-tag">East</span>
+      <div class="dz-arrow">→</div>
+      <div class="dz-hint">Drop or click</div>
+      <div class="dz-ext">JPG · PNG · WEBP · BMP · TIFF · AVIF · GIF · HEIC</div>
+      <div class="dz-preview" id="prev-east">
+        <img id="pimg-east" src="" alt="">
+        <div class="dz-preview-overlay"></div>
+        <div class="dz-preview-info">
+          <span class="dz-preview-dir">East</span>
+          <span class="dz-preview-chk">✓</span>
+        </div>
+        <button class="dz-preview-remove" onclick="removeFile(event,'east')">✕</button>
+      </div>
+    </div>
+    <!-- SOUTH -->
+    <div class="dz dz-south" id="dz-south"
+         ondragover="event.preventDefault();this.classList.add('over')"
+         ondragleave="this.classList.remove('over')"
+         ondrop="onDrop(event,'south')">
+      <input type="file" accept="image/*" id="fi-south" onchange="onFile(this,'south')">
+      <span class="dz-tag">South</span>
+      <div class="dz-arrow">↓</div>
+      <div class="dz-hint">Drop or click</div>
+      <div class="dz-ext">JPG · PNG · WEBP · BMP · TIFF · AVIF · GIF · HEIC</div>
+      <div class="dz-preview" id="prev-south">
+        <img id="pimg-south" src="" alt="">
+        <div class="dz-preview-overlay"></div>
+        <div class="dz-preview-info">
+          <span class="dz-preview-dir">South</span>
+          <span class="dz-preview-chk">✓</span>
+        </div>
+        <button class="dz-preview-remove" onclick="removeFile(event,'south')">✕</button>
+      </div>
+    </div>
+  </div>
+  <div class="cta-row">
+    <button class="btn-primary" id="btn-analyze" onclick="analyze()">
+      <span>⚡</span> Analyze Intersections
+    </button>
+    <div class="upload-counter"><span id="uc-num">0</span> of 4 images uploaded</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="loading-screen" id="loading">
+  <div class="loading-orbital">
+    <div class="orbital-ring"></div>
+    <div class="orbital-ring"></div>
+    <div class="orbital-ring"></div>
+  </div>
+  <div>
+    <div class="loading-msgs" id="loading-msg">DETECTING VEHICLES</div>
+    <div class="loading-sub" style="margin-top:6px;text-align:center" id="loading-sub">Processing intersection images…</div>
+  </div>
+</div>
+
+<div id="results">
+  <div class="summary-strip" id="sum-strip"></div>
+
+  <div class="signal-arena">
+    <div class="signal-arena-bg"></div>
+    <div class="signal-header">
+      <div>
+        <div class="section-label">Real-Time Simulation</div>
+        <div class="section-title">Live Signal Control</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+        <div class="cycle-timer-badge">120s cycle</div>
+      </div>
+    </div>
+    <div class="sig-ra">
+      <div class="sig-node sig-node-n" style="--tc:var(--N)">
+        <div class="sig-info">
+          <div class="sig-dir-name">North</div>
+          <div class="sig-count" id="sigc-north">—<span> veh</span></div>
+          <div class="sig-cd" id="sig-cd-north">—</div>
+          <div class="sig-phase" id="sig-ph-north">waiting</div>
+        </div>
+        <div class="sig-light">
+          <div class="sig-bulb sig-bulb-r" id="sl-north-r"></div>
+          <div class="sig-bulb sig-bulb-y" id="sl-north-y"></div>
+          <div class="sig-bulb sig-bulb-g" id="sl-north-g"></div>
+        </div>
+      </div>
+      <div class="sig-node sig-node-w" style="--tc:var(--W)">
+        <div class="sig-info">
+          <div class="sig-dir-name">West</div>
+          <div class="sig-count" id="sigc-west">—<span> veh</span></div>
+          <div class="sig-cd" id="sig-cd-west">—</div>
+          <div class="sig-phase" id="sig-ph-west">waiting</div>
+        </div>
+        <div class="sig-light">
+          <div class="sig-bulb sig-bulb-r" id="sl-west-r"></div>
+          <div class="sig-bulb sig-bulb-y" id="sl-west-y"></div>
+          <div class="sig-bulb sig-bulb-g" id="sl-west-g"></div>
+        </div>
+      </div>
+      <div class="sig-hub">
+        <div class="hub-active-dir" id="hub-dir">—</div>
+        <div class="hub-phase-name" id="hub-phase">IDLE</div>
+        <div class="hub-countdown" id="hub-cd">—</div>
+        <div class="hub-cycle-label">seconds remaining</div>
+      </div>
+      <div class="sig-node sig-node-e" style="--tc:var(--E)">
+        <div class="sig-light">
+          <div class="sig-bulb sig-bulb-r" id="sl-east-r"></div>
+          <div class="sig-bulb sig-bulb-y" id="sl-east-y"></div>
+          <div class="sig-bulb sig-bulb-g" id="sl-east-g"></div>
+        </div>
+        <div class="sig-info">
+          <div class="sig-dir-name">East</div>
+          <div class="sig-count" id="sigc-east">—<span> veh</span></div>
+          <div class="sig-cd" id="sig-cd-east">—</div>
+          <div class="sig-phase" id="sig-ph-east">waiting</div>
+        </div>
+      </div>
+      <div class="sig-node sig-node-s" style="--tc:var(--S)">
+        <div class="sig-light">
+          <div class="sig-bulb sig-bulb-r" id="sl-south-r"></div>
+          <div class="sig-bulb sig-bulb-y" id="sl-south-y"></div>
+          <div class="sig-bulb sig-bulb-g" id="sl-south-g"></div>
+        </div>
+        <div class="sig-info">
+          <div class="sig-dir-name">South</div>
+          <div class="sig-count" id="sigc-south">—<span> veh</span></div>
+          <div class="sig-cd" id="sig-cd-south">—</div>
+          <div class="sig-phase" id="sig-ph-south">waiting</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cycle-panel">
+    <div class="section-label">Signal Timing</div>
+    <div class="section-title">Cycle Allocation — 120s</div>
+    <div class="cycle-timeline" id="cycle-timeline"></div>
+    <div class="cycle-legend" id="cycle-legend"></div>
+  </div>
+
+  <div class="cards-header">
+    <div>
+      <div class="section-label">Per-Direction Analysis</div>
+      <div class="section-title">Intersection Breakdown</div>
+    </div>
+  </div>
+  <div class="cards-grid" id="cards-grid"></div>
+</div>
+
+<script>
+const fileMap = {north:null,east:null,south:null,west:null};
+const D = ['north','east','south','west'];
+const DL = {north:'NORTH',east:'EAST',south:'SOUTH',west:'WEST'};
+let simInterval = null;
+
+function onFile(input,dir){
+  const f=input.files[0]; if(!f) return;
+  setFile(dir,f);
+}
+function onDrop(e,dir){
+  e.preventDefault(); document.getElementById('dz-'+dir).classList.remove('over');
+  const f=e.dataTransfer.files[0]; if(!f||!f.type.startsWith('image/')) return;
+  setFile(dir,f);
+}
+function setFile(dir,f){
+  fileMap[dir]=f;
+  document.getElementById('dz-'+dir).classList.add('filled');
+  document.getElementById('pimg-'+dir).src=URL.createObjectURL(f);
+  updateCounter();
+}
+function removeFile(e,dir){
+  e.stopPropagation(); e.preventDefault();
+  fileMap[dir]=null;
+  document.getElementById('dz-'+dir).classList.remove('filled');
+  document.getElementById('pimg-'+dir).src='';
+  document.getElementById('fi-'+dir).value='';
+  updateCounter();
+}
+function updateCounter(){
+  document.getElementById('uc-num').textContent=D.filter(d=>fileMap[d]).length;
+}
+function showToast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+const LOAD_MSGS=[
+  ['DETECTING VEHICLES','Running YOLOv8 on intersection images…'],
+  ['COUNTING TRAFFIC','Tallying vehicle classes per direction…'],
+  ['COMPUTING DURATIONS','Calculating proportional green times…'],
+  ['OPTIMIZING SIGNALS','Building optimal cycle schedule…'],
+];
+let loadIdx=0,loadTimer=null;
+function setLoading(on){
+  document.getElementById('loading').classList.toggle('on',on);
+  document.getElementById('btn-analyze').disabled=on;
+  if(on){ loadIdx=0; applyMsg(); loadTimer=setInterval(()=>{loadIdx=(loadIdx+1)%LOAD_MSGS.length;applyMsg();},1800); }
+  else clearInterval(loadTimer);
+}
+function applyMsg(){
+  document.getElementById('loading-msg').textContent=LOAD_MSGS[loadIdx][0];
+  document.getElementById('loading-sub').textContent=LOAD_MSGS[loadIdx][1];
+}
+async function analyze(){
+  const pairs=D.filter(d=>fileMap[d]);
+  if(!pairs.length){showToast('Upload at least one intersection image');return;}
+  setLoading(true);
+  const fd=new FormData(); pairs.forEach(d=>fd.append(d,fileMap[d]));
+  try{
+    const res=await fetch('/optimize',{method:'POST',body:fd});
+    const data=await res.json();
+    if(data.error) throw new Error(data.error);
+    render(data);
+  }catch(e){ showToast('Error: '+e.message); }
+  finally{ setLoading(false); }
+}
+
+function render(data){
+  const ints=data.intersections;
+  const dirs=D.filter(d=>ints[d]);
+  const totalV=data.total_vehicles_detected;
+  const maxGreen=Math.max(...dirs.map(d=>ints[d].green_duration));
+  const avgConf=dirs.length?(dirs.reduce((a,d)=>a+(ints[d].confidence_stats?.vehicles?.mean||0),0)/dirs.length*100).toFixed(1):'—';
+  document.getElementById('sum-strip').innerHTML=`
+    <div class="sum-tile" style="--tc:var(--sky)"><div class="sum-tile-ico">🚗</div><div class="sum-tile-val">${totalV}</div><div class="sum-tile-key">Total Vehicles</div></div>
+    <div class="sum-tile" style="--tc:var(--lime)"><div class="sum-tile-ico">🔀</div><div class="sum-tile-val">${dirs.length}</div><div class="sum-tile-key">Intersections Analyzed</div></div>
+    <div class="sum-tile" style="--tc:var(--amber)"><div class="sum-tile-ico">⏱</div><div class="sum-tile-val">${maxGreen}s</div><div class="sum-tile-key">Longest Green Phase</div></div>
+    <div class="sum-tile" style="--tc:var(--violet)"><div class="sum-tile-ico">🎯</div><div class="sum-tile-val">${avgConf}%</div><div class="sum-tile-key">Avg Confidence</div></div>`;
+  dirs.forEach(d=>{
+    const el=document.getElementById('sigc-'+d);
+    if(el) el.innerHTML=ints[d].vehicle_count+'<span> veh</span>';
+  });
+  const total=data.cycle_duration;
+  const tl=document.getElementById('cycle-timeline');
+  const lg=document.getElementById('cycle-legend');
+  tl.innerHTML=''; lg.innerHTML='';
+  const cmap={north:'N',east:'E',south:'S',west:'W'};
+  const dcmap={north:'var(--N)',east:'var(--E)',south:'var(--S)',west:'var(--W)'};
+  dirs.forEach(d=>{
+    const seg=document.createElement('div');
+    seg.className='cycle-seg cycle-seg-'+cmap[d];
+    const pct=(ints[d].green_duration/total*100).toFixed(1);
+    seg.style.flex='0'; seg.textContent=DL[d][0]+' '+ints[d].green_duration+'s';
+    tl.appendChild(seg);
+    requestAnimationFrame(()=>{ seg.style.flex=pct; });
+    lg.innerHTML+=`<div class="cycle-legend-item"><div class="cycle-legend-dot" style="background:${dcmap[d]}"></div><span>${DL[d]}: <strong>${ints[d].green_duration}s green</strong> (${pct}% of cycle) · ${ints[d].vehicle_count} vehicles</span></div>`;
+  });
+  const grid=document.getElementById('cards-grid');
+  grid.innerHTML='';
+  dirs.forEach(d=>{ grid.innerHTML+=buildCard(d,ints[d],total); });
+  document.getElementById('results').style.display='block';
+  startSim(data);
+  setTimeout(()=>{
+    document.querySelectorAll('.icard-bar-fill[data-w]').forEach(el=>{el.style.width=el.dataset.w+'%';});
+  },200);
+  document.getElementById('results').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function buildCard(dir,d,total){
+  const pct=(d.green_duration/total*100).toFixed(0);
+  const dc={north:'var(--N)',east:'var(--E)',south:'var(--S)',west:'var(--W)'}[dir];
+  const types=(d.vehicle_breakdown||[]).map(v=>`<span class="icard-type-chip">${v.type} <span>${v.count}</span></span>`).join('');
+  const imgHtml=d.output_image_url?`<div class="icard-img" onclick="window.open('${d.output_image_url}','_blank')"><img src="${d.output_image_url}" alt="${dir}"><div class="icard-img-overlay"></div><span class="icard-img-badge">${DL[dir]}</span><span class="icard-expand">⤢</span></div>`:'';
+  const conf=d.confidence_stats?.vehicles?.mean?(d.confidence_stats.vehicles.mean*100).toFixed(1)+'%':'—';
+  return `<div class="icard" style="--dc:${dc}">
+    <div class="icard-top-strip"></div>
+    ${imgHtml}
+    <div class="icard-light-row">
+      <div class="icard-mini-light">
+        <div class="icard-bulb r-off" id="iml-${dir}-r"></div>
+        <div class="icard-bulb y-off" id="iml-${dir}-y"></div>
+        <div class="icard-bulb g-off" id="iml-${dir}-g"></div>
+      </div>
+      <div class="icard-light-info">
+        <div class="icard-phase" id="iph-${dir}" style="color:${dc}">RED</div>
+        <div class="icard-cd" id="icd-${dir}">—<span class="icard-cd-unit"> sec</span></div>
+      </div>
+      <div class="icard-density-badge dn-${d.traffic_density.replace(' ','')}">${d.traffic_density}</div>
+    </div>
+    <div class="icard-stats">
+      <div class="icard-stat"><div class="icard-stat-val">${d.vehicle_count}</div><div class="icard-stat-key">Vehicles</div></div>
+      <div class="icard-stat"><div class="icard-stat-val" style="color:${dc}">${d.green_duration}s</div><div class="icard-stat-key">Green Time</div></div>
+      <div class="icard-stat"><div class="icard-stat-val">${conf}</div><div class="icard-stat-key">Confidence</div></div>
+    </div>
+    <div class="icard-bar-wrap">
+      <div class="icard-bar-meta"><span>Cycle share</span><strong>${pct}%</strong></div>
+      <div class="icard-bar-track"><div class="icard-bar-fill" style="width:0%" data-w="${pct}"></div></div>
+    </div>
+    ${types?`<div class="icard-types">${types}</div>`:''}
+  </div>`;
+}
+
+function startSim(data){
+  if(simInterval) clearInterval(simInterval);
+  const YELLOW=3;
+  const dirs=D.filter(d=>data.intersections[d]);
+  const sorted=[...dirs].sort((a,b)=>data.intersections[b].vehicle_count-data.intersections[a].vehicle_count);
+  const phases=[];
+  sorted.forEach(dir=>{
+    phases.push({dir,color:'green',dur:data.intersections[dir].green_duration});
+    phases.push({dir,color:'yellow',dur:YELLOW});
+  });
+  let pi=0,rem=phases[0].dur;
+  tick(); simInterval=setInterval(tick,1000);
+  function tick(){
+    const {dir,color}=phases[pi];
+    dirs.forEach(d=>applyLight(d,'red'));
+    applyLight(dir,color);
+    document.getElementById('hub-dir').textContent=DL[dir];
+    document.getElementById('hub-phase').textContent=color.toUpperCase();
+    document.getElementById('hub-cd').textContent=rem;
+    document.getElementById('hub-cd').className='hub-countdown '+(color==='green'?'green':color==='yellow'?'yellow':'red');
+    dirs.forEach(d=>{
+      const isActive=d===dir;
+      const cdEl=document.getElementById('sig-cd-'+d);
+      const phEl=document.getElementById('sig-ph-'+d);
+      if(cdEl) cdEl.textContent=isActive?rem+'s':'—';
+      if(phEl) phEl.textContent=isActive?color.toUpperCase():'RED';
+      const iph=document.getElementById('iph-'+d);
+      const icd=document.getElementById('icd-'+d);
+      if(iph) iph.textContent=isActive?color.toUpperCase():'RED';
+      if(icd) icd.innerHTML=(isActive?rem:'—')+'<span class="icard-cd-unit"> sec</span>';
+    });
+    rem--; if(rem<0){pi=(pi+1)%phases.length;rem=phases[pi].dur;}
+  }
+}
+function applyLight(dir,color){
+  const m={red:'r',yellow:'y',green:'g'};
+  ['r','y','g'].forEach(c=>{
+    const ms=document.getElementById('sl-'+dir+'-'+c); if(ms) ms.className='sig-bulb sig-bulb-'+c;
+    const mc=document.getElementById('iml-'+dir+'-'+c); if(mc) mc.className='icard-bulb '+c+'-off';
+  });
+  const a=m[color];
+  const ms=document.getElementById('sl-'+dir+'-'+a); if(ms) ms.classList.add('on');
+  const mc=document.getElementById('iml-'+dir+'-'+a); if(mc) mc.className='icard-bulb '+a+'-on';
+}
+</script>
+</body>
+</html>
